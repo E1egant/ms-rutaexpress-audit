@@ -5,9 +5,9 @@ import com.rutaexpress.audit.domain.AuditEntryRepository;
 import com.rutaexpress.audit.domain.AuditSpecifications;
 import com.rutaexpress.contracts.ShipmentStatus;
 import com.rutaexpress.contracts.dto.AuditEntryDto;
-import com.rutaexpress.contracts.event.ShipmentEvent;
 import java.time.Instant;
 import java.util.List;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,13 +21,31 @@ public class AuditService {
         this.repository = repository;
     }
 
-    @Transactional
-    public void record(ShipmentEvent event) {
-        AuditEntry entry = new AuditEntry();
-        entry.setShipmentId(event.shipmentId());
-        entry.setStatus(event.status());
-        entry.setActor(event.actor());
-        entry.setOccurredAt(event.occurredAt());
+    /**
+     * Idempotente por eventId: el mismo cambio llega por los dos tópicos y puede reentregarse.
+     * Sin transacción envolvente para poder releer si el otro listener insertó primero.
+     */
+    public void record(AuditRecord record) {
+        try {
+            upsert(record);
+        } catch (DataIntegrityViolationException concurrentInsert) {
+            upsert(record);
+        }
+    }
+
+    private void upsert(AuditRecord record) {
+        AuditEntry entry = repository.findByEventId(record.eventId()).orElseGet(AuditEntry::new);
+        entry.setEventId(record.eventId());
+        entry.setEventType(record.eventType());
+        entry.setShipmentId(record.shipmentId());
+        entry.setTrackingNumber(record.trackingNumber());
+        entry.setStatus(record.status());
+        entry.setPreviousStatus(record.previousStatus());
+        entry.setActor(record.actor());
+        if (record.source() != null) {
+            entry.setSource(record.source());
+        }
+        entry.setOccurredAt(record.occurredAt());
         repository.save(entry);
     }
 
@@ -52,7 +70,8 @@ public class AuditService {
     }
 
     private AuditEntryDto toDto(AuditEntry entry) {
-        return new AuditEntryDto(entry.getId(), entry.getShipmentId(),
-                entry.getStatus(), entry.getActor(), entry.getOccurredAt());
+        return new AuditEntryDto(entry.getId(), entry.getShipmentId(), entry.getTrackingNumber(),
+                entry.getEventType(), entry.getStatus(), entry.getPreviousStatus(), entry.getActor(),
+                entry.getSource(), entry.getOccurredAt());
     }
 }

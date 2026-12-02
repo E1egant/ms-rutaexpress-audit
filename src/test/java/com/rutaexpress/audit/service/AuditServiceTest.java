@@ -1,12 +1,12 @@
 package com.rutaexpress.audit.service;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import com.rutaexpress.contracts.ShipmentStatus;
 import com.rutaexpress.contracts.dto.AuditEntryDto;
-import com.rutaexpress.contracts.event.ShipmentEvent;
 import com.rutaexpress.audit.domain.AuditEntry;
 import com.rutaexpress.audit.domain.AuditEntryRepository;
 import java.time.Instant;
@@ -31,7 +31,8 @@ class AuditServiceTest {
     void recordPersisteElEventoDelEnvio() {
         Instant now = Instant.parse("2026-09-21T12:00:00Z");
 
-        service.record(new ShipmentEvent(UUID.randomUUID(), 7L, ShipmentStatus.ASSIGNED, "operador1", now));
+        service.record(new AuditRecord(UUID.randomUUID(), "SHIPMENT_STATUS_CHANGED", 7L, "RE-1",
+                ShipmentStatus.ASSIGNED, ShipmentStatus.CREATED, "operador1", "shipments", now));
 
         ArgumentCaptor<AuditEntry> captor = ArgumentCaptor.forClass(AuditEntry.class);
         verify(repository).save(captor.capture());
@@ -39,6 +40,18 @@ class AuditServiceTest {
         assertThat(captor.getValue().getStatus()).isEqualTo(ShipmentStatus.ASSIGNED);
         assertThat(captor.getValue().getActor()).isEqualTo("operador1");
         assertThat(captor.getValue().getOccurredAt()).isEqualTo(now);
+    }
+
+    @Test
+    void siElOtroListenerInsertaPrimeroSeActualizaLaFilaExistente() {
+        when(repository.save(any(AuditEntry.class)))
+                .thenThrow(new org.springframework.dao.DataIntegrityViolationException("duplicado"))
+                .thenReturn(new AuditEntry());
+
+        service.record(new AuditRecord(UUID.randomUUID(), "SHIPMENT_CREATED", 7L, "RE-1",
+                ShipmentStatus.CREATED, null, "ana", "shipments", Instant.now()));
+
+        verify(repository, org.mockito.Mockito.times(2)).save(any(AuditEntry.class));
     }
 
     @Test
