@@ -1,5 +1,7 @@
 # ms-rutaexpress-audit
 
+> Proyecto RutaExpress. Repositorio principal: [Cloud-Native-1](https://github.com/E1egant/Cloud-Native-1).
+
 Timeline de auditoría. Consume eventos de Kafka y los persiste.
 
 Spring Boot 3.3.5, Java 17+, Maven (`./mvnw`). Puerto local: **8085**. Responsable: compañero / opencode.
